@@ -23,11 +23,13 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void enterEvent(QEnterEvent *event) override;
     void leaveEvent(QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
 private:
     int valueFromPosition(int mouseX) const;
+    QWidget *previewHostWidget() const;
     void updatePreviewBubble(int mouseX);
     void hidePreviewBubble();
 

@@ -2,18 +2,49 @@
 #include "../utils/IconHelper.h"
 #include "../utils/TimeFormatter.h"
 #include "../utils/StyleManager.h"
-#include <QGraphicsDropShadowEffect>
 #include <QActionGroup>
 #include <QWindow>
 #include <QPainter>
-#include <QStyleOption>
+#include <QPainterPath>
+#include <QStyle>
 
 namespace ui {
+
+namespace {
+constexpr int kShadowPadH = 4;
+constexpr int kShadowPadTop = 2;
+constexpr int kShadowPadBottom = 6;
+const QColor kAccentColor("#60CDFF");
+
+QWidget *createGapWidget(QWidget *parent, int width) {
+    auto *w = new QWidget(parent);
+    w->setFixedWidth(width);
+    w->setAttribute(Qt::WA_TransparentForMouseEvents);
+    w->setStyleSheet("background: transparent;");
+    return w;
+}
+
+QWidget *createDividerWidget(QWidget *parent) {
+    auto *container = new QWidget(parent);
+    container->setFixedSize(9, 20);
+    container->setAttribute(Qt::WA_TransparentForMouseEvents);
+    container->setStyleSheet("background: transparent;");
+
+    auto *lay = new QHBoxLayout(container);
+    lay->setContentsMargins(4, 2, 4, 2);
+    lay->setSpacing(0);
+
+    auto *line = new QWidget(container);
+    line->setFixedSize(1, 16);
+    line->setStyleSheet("background-color: rgba(255, 255, 255, 0.14);");
+    lay->addWidget(line);
+    return container;
+}
+} // namespace
 
 ControlBar::ControlBar(QWidget *parent)
     : QWidget(parent) {
     setObjectName("ControlBarWidget");
-    setAttribute(Qt::WA_StyledBackground, true);
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAttribute(Qt::WA_NoSystemBackground, true);
     setMouseTracking(true);
@@ -21,22 +52,20 @@ ControlBar::ControlBar(QWidget *parent)
 }
 
 QSize ControlBar::sizeHint() const {
-    return m_isPiP ? QSize(320, 72) : QSize(680, 80);
+    return m_isPiP ? QSize(320, 74) : QSize(700, 84);
 }
 
 QSize ControlBar::minimumSizeHint() const {
-    return m_isPiP ? QSize(260, 68) : QSize(280, 76);
+    return m_isPiP ? QSize(260, 70) : QSize(280, 80);
 }
 
 void ControlBar::setupUI() {
     setStyleSheet(
         "#ControlBarWidget {"
-        "  background-color: rgba(28, 28, 32, 0.92);"
-        "  border: 1px solid rgba(255, 255, 255, 0.12);"
-        "  border-radius: 12px;"
+        "  background: transparent;"
         "}"
         "QLabel {"
-        "  color: #CCCCCC;"
+        "  color: #D4D4DA;"
         "  font-size: 12px;"
         "  font-weight: 500;"
         "  background: transparent;"
@@ -44,19 +73,31 @@ void ControlBar::setupUI() {
         ".CtrlBtn {"
         "  background: transparent;"
         "  border: none;"
-        "  border-radius: 6px;"
+        "  border-radius: 7px;"
         "  padding: 4px;"
         "}"
         ".CtrlBtn:hover {"
-        "  background-color: rgba(255, 255, 255, 0.08);"
+        "  background-color: rgba(255, 255, 255, 0.10);"
         "}"
         ".CtrlBtn:pressed {"
-        "  background-color: rgba(255, 255, 255, 0.14);"
+        "  background-color: rgba(255, 255, 255, 0.16);"
+        "}"
+        ".CtrlBtn[active=\"true\"] {"
+        "  background-color: rgba(96, 205, 255, 0.14);"
+        "}"
+        ".CtrlBtn[active=\"true\"]:hover {"
+        "  background-color: rgba(96, 205, 255, 0.24);"
+        "}"
+        ".CtrlBtn[active=\"true\"]:pressed {"
+        "  background-color: rgba(96, 205, 255, 0.30);"
         "}"
         "#PlayBtn {"
         "  background-color: #60CDFF;"
         "  border: none;"
         "  border-radius: 18px;"
+        "}"
+        "#PlayBtn[pip=\"true\"] {"
+        "  border-radius: 16px;"
         "}"
         "#PlayBtn:hover {"
         "  background-color: #78D5FF;"
@@ -65,23 +106,34 @@ void ControlBar::setupUI() {
         "  background-color: #44B8F0;"
         "}"
         "#SpeedBtn {"
-        "  background-color: rgba(255, 255, 255, 0.06);"
-        "  border: 1px solid rgba(255, 255, 255, 0.12);"
-        "  border-radius: 6px;"
-        "  padding: 3px 8px;"
-        "  color: #FFFFFF;"
-        "  font-size: 11px;"
+        "  background: transparent;"
+        "  border: none;"
+        "  border-radius: 7px;"
+        "  padding: 0 8px;"
+        "  color: #E2E2E8;"
+        "  font-size: 12px;"
         "  font-weight: 600;"
         "}"
         "#SpeedBtn:hover {"
-        "  background-color: rgba(255, 255, 255, 0.12);"
+        "  background-color: rgba(255, 255, 255, 0.10);"
+        "  color: #FFFFFF;"
+        "}"
+        "#SpeedBtn:pressed {"
+        "  background-color: rgba(255, 255, 255, 0.16);"
+        "}"
+        "#SpeedBtn[active=\"true\"] {"
+        "  background-color: rgba(96, 205, 255, 0.14);"
+        "  color: #60CDFF;"
+        "}"
+        "#SpeedBtn[active=\"true\"]:hover {"
+        "  background-color: rgba(96, 205, 255, 0.24);"
         "}"
         "QSlider, ClickableSlider {"
         "  background: transparent;"
         "}"
         "QSlider::groove:horizontal {"
         "  height: 4px;"
-        "  background: rgba(255, 255, 255, 0.20);"
+        "  background: rgba(255, 255, 255, 0.22);"
         "  border-radius: 2px;"
         "}"
         "QSlider::sub-page:horizontal {"
@@ -89,7 +141,7 @@ void ControlBar::setupUI() {
         "  border-radius: 2px;"
         "}"
         "QSlider::add-page:horizontal {"
-        "  background: rgba(255, 255, 255, 0.20);"
+        "  background: rgba(255, 255, 255, 0.22);"
         "  border-radius: 2px;"
         "}"
         "QSlider::handle:horizontal {"
@@ -108,35 +160,27 @@ void ControlBar::setupUI() {
         "}"
     );
 
-    // Drop shadow
-    auto *shadow = new QGraphicsDropShadowEffect(this);
-    shadow->setBlurRadius(24);
-    shadow->setColor(QColor(0, 0, 0, 160));
-    shadow->setOffset(0, 4);
-    setGraphicsEffect(shadow);
-
     m_mainLayout = new QVBoxLayout(this);
-    m_mainLayout->setContentsMargins(14, 8, 14, 10);
-    m_mainLayout->setSpacing(6);
+    m_mainLayout->setContentsMargins(14 + kShadowPadH, 8 + kShadowPadTop, 14 + kShadowPadH, 10 + kShadowPadBottom);
+    m_mainLayout->setSpacing(4);
 
     // 1. Seekbar
     m_seekBar = new ClickableSlider(Qt::Horizontal, this);
     m_seekBar->setAttribute(Qt::WA_TranslucentBackground, true);
-    m_seekBar->setStyleSheet("background: transparent;");
     connect(m_seekBar, &ClickableSlider::seekRequested, this, &ControlBar::seekRequested);
     m_mainLayout->addWidget(m_seekBar);
 
     // 2. Control Row
     m_bottomLayout = new QHBoxLayout();
     m_bottomLayout->setContentsMargins(0, 0, 0, 0);
-    m_bottomLayout->setSpacing(8);
+    m_bottomLayout->setSpacing(4);
 
     // Playback buttons group
     m_prevBtn = new QPushButton(this);
     m_prevBtn->setProperty("class", "CtrlBtn");
     m_prevBtn->setIcon(utils::IconHelper::prevIcon());
     m_prevBtn->setIconSize(QSize(16, 16));
-    m_prevBtn->setFixedSize(32, 32);
+    m_prevBtn->setFixedSize(30, 30);
     m_prevBtn->setToolTip("Previous Track (PageUp)");
     m_prevBtn->setFocusPolicy(Qt::NoFocus);
     connect(m_prevBtn, &QPushButton::clicked, this, &ControlBar::prevClicked);
@@ -154,7 +198,7 @@ void ControlBar::setupUI() {
     m_nextBtn->setProperty("class", "CtrlBtn");
     m_nextBtn->setIcon(utils::IconHelper::nextIcon());
     m_nextBtn->setIconSize(QSize(16, 16));
-    m_nextBtn->setFixedSize(32, 32);
+    m_nextBtn->setFixedSize(30, 30);
     m_nextBtn->setToolTip("Next (N)");
     m_nextBtn->setFocusPolicy(Qt::NoFocus);
     connect(m_nextBtn, &QPushButton::clicked, this, &ControlBar::nextClicked);
@@ -162,6 +206,9 @@ void ControlBar::setupUI() {
     m_bottomLayout->addWidget(m_prevBtn);
     m_bottomLayout->addWidget(m_playBtn);
     m_bottomLayout->addWidget(m_nextBtn);
+
+    m_transportAudioGap = createGapWidget(this, 6);
+    m_bottomLayout->addWidget(m_transportAudioGap);
 
     // Volume group
     m_volumeBtn = new QPushButton(this);
@@ -174,30 +221,26 @@ void ControlBar::setupUI() {
     connect(m_volumeBtn, &QPushButton::clicked, this, &ControlBar::muteToggled);
 
     m_volumeSlider = new QSlider(Qt::Horizontal, this);
+    m_volumeSlider->setObjectName("VolumeSlider");
     m_volumeSlider->setAttribute(Qt::WA_TranslucentBackground, true);
-    m_volumeSlider->setStyleSheet("background: transparent;");
+    m_volumeSlider->setCursor(Qt::PointingHandCursor);
     m_volumeSlider->setRange(0, 100);
     m_volumeSlider->setValue(70);
-    m_volumeSlider->setFixedWidth(80);
-    m_volumeSlider->setFixedHeight(20);
+    m_volumeSlider->setFixedSize(74, 24);
     m_volumeSlider->setToolTip("Volume (Up/Down)");
     m_volumeSlider->setFocusPolicy(Qt::NoFocus);
     connect(m_volumeSlider, &QSlider::valueChanged, this, &ControlBar::volumeChanged);
 
-    // PiP volume-to-time spacer (visible only in PiP mode to provide a dedicated gap)
-    m_pipVolumeTimeSpacer = new QWidget(this);
-    m_pipVolumeTimeSpacer->setFixedWidth(10);
-    m_pipVolumeTimeSpacer->setAttribute(Qt::WA_TransparentForMouseEvents);
-    m_pipVolumeTimeSpacer->setStyleSheet("background: transparent;");
-    m_pipVolumeTimeSpacer->hide();
+    m_audioTimeGap = createGapWidget(this, 6);
 
     // Time Label
     m_timeLabel = new QLabel("00:00 / 00:00", this);
     m_timeLabel->setObjectName("TimeLabel");
+    m_timeLabel->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
 
     m_bottomLayout->addWidget(m_volumeBtn);
     m_bottomLayout->addWidget(m_volumeSlider);
-    m_bottomLayout->addWidget(m_pipVolumeTimeSpacer);
+    m_bottomLayout->addWidget(m_audioTimeGap);
     m_bottomLayout->addWidget(m_timeLabel);
 
     m_bottomLayout->addStretch(1);
@@ -205,7 +248,8 @@ void ControlBar::setupUI() {
     // Speed button
     m_speedBtn = new QPushButton("1.0x", this);
     m_speedBtn->setObjectName("SpeedBtn");
-    m_speedBtn->setFixedHeight(26);
+    m_speedBtn->setFixedHeight(30);
+    m_speedBtn->setMinimumWidth(40);
     m_speedBtn->setToolTip("Playback Speed");
     m_speedBtn->setFocusPolicy(Qt::NoFocus);
     connect(m_speedBtn, &QPushButton::clicked, this, &ControlBar::showSpeedMenu);
@@ -232,6 +276,9 @@ void ControlBar::setupUI() {
     m_shuffleBtn->setFocusPolicy(Qt::NoFocus);
     connect(m_shuffleBtn, &QPushButton::clicked, this, &ControlBar::shuffleToggled);
     m_bottomLayout->addWidget(m_shuffleBtn);
+
+    m_rightGroupDivider = createDividerWidget(this);
+    m_bottomLayout->addWidget(m_rightGroupDivider);
 
     // PiP Button
     m_pipBtn = new QPushButton(this);
@@ -267,6 +314,15 @@ void ControlBar::setupUI() {
     m_bottomLayout->addWidget(m_fullscreenBtn);
 
     m_mainLayout->addLayout(m_bottomLayout);
+}
+
+void ControlBar::setButtonActive(QPushButton *button, bool active) {
+    if (!button) return;
+    if (button->property("active").toBool() == active) return;
+    button->setProperty("active", active);
+    button->style()->unpolish(button);
+    button->style()->polish(button);
+    button->update();
 }
 
 void ControlBar::setPlaybackState(QMediaPlayer::PlaybackState state) {
@@ -332,24 +388,26 @@ void ControlBar::updateVolumeIcon() {
 }
 
 void ControlBar::setPlaybackRate(qreal rate) {
+    m_playbackRate = rate;
     m_speedBtn->setText(QString("%1x").arg(rate, 0, 'f', (rate == static_cast<int>(rate)) ? 1 : 2));
+    setButtonActive(m_speedBtn, !qFuzzyCompare(rate, 1.0));
 }
 
 void ControlBar::setLoopMode(core::LoopMode mode) {
     switch (mode) {
     case core::LoopMode::None:
         m_loopBtn->setIcon(utils::IconHelper::loopIcon());
-        m_loopBtn->setStyleSheet("");
+        setButtonActive(m_loopBtn, false);
         m_loopBtn->setToolTip("Loop: Off (L)");
         break;
     case core::LoopMode::All:
-        m_loopBtn->setIcon(utils::IconHelper::loopIcon());
-        m_loopBtn->setStyleSheet("background-color: rgba(96, 205, 255, 0.22); border-radius: 6px;");
+        m_loopBtn->setIcon(utils::IconHelper::getIcon(":/resources/icons/loop.svg", kAccentColor));
+        setButtonActive(m_loopBtn, true);
         m_loopBtn->setToolTip("Loop: All (L)");
         break;
     case core::LoopMode::One:
-        m_loopBtn->setIcon(utils::IconHelper::loopOneIcon());
-        m_loopBtn->setStyleSheet("background-color: rgba(96, 205, 255, 0.22); border-radius: 6px;");
+        m_loopBtn->setIcon(utils::IconHelper::getIcon(":/resources/icons/loop_one.svg", kAccentColor));
+        setButtonActive(m_loopBtn, true);
         m_loopBtn->setToolTip("Loop: Current (L)");
         break;
     }
@@ -357,11 +415,24 @@ void ControlBar::setLoopMode(core::LoopMode mode) {
 
 void ControlBar::setShuffle(bool isShuffle) {
     if (isShuffle) {
-        m_shuffleBtn->setStyleSheet("background-color: rgba(96, 205, 255, 0.22); border-radius: 6px;");
+        m_shuffleBtn->setIcon(utils::IconHelper::getIcon(":/resources/icons/shuffle.svg", kAccentColor));
+        setButtonActive(m_shuffleBtn, true);
         m_shuffleBtn->setToolTip("Shuffle: On (S)");
     } else {
-        m_shuffleBtn->setStyleSheet("");
+        m_shuffleBtn->setIcon(utils::IconHelper::shuffleIcon());
+        setButtonActive(m_shuffleBtn, false);
         m_shuffleBtn->setToolTip("Shuffle: Off (S)");
+    }
+}
+
+void ControlBar::setPlaylistOpen(bool isOpen) {
+    m_isPlaylistOpen = isOpen;
+    if (isOpen) {
+        m_playlistBtn->setIcon(utils::IconHelper::getIcon(":/resources/icons/playlist.svg", kAccentColor));
+        setButtonActive(m_playlistBtn, true);
+    } else {
+        m_playlistBtn->setIcon(utils::IconHelper::playlistIcon());
+        setButtonActive(m_playlistBtn, false);
     }
 }
 
@@ -378,14 +449,15 @@ void ControlBar::setFullscreen(bool isFullscreen) {
 
 void ControlBar::showSpeedMenu() {
     auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->setStyleSheet(utils::StyleManager::getMenuDarkStyleSheet());
 
     const QList<qreal> speeds = {0.5, 0.75, 1.0, 1.25, 1.5, 2.0};
     for (qreal speed : speeds) {
-        QString text = (speed == 1.0) ? "1.0x (Normal)" : QString("%1x").arg(speed);
+        QString text = qFuzzyCompare(speed, 1.0) ? "1.0x (Normal)" : QString("%1x").arg(speed);
         QAction *action = menu->addAction(text);
         action->setCheckable(true);
-        if (m_speedBtn->text().startsWith(QString::number(speed))) {
+        if (qFuzzyCompare(m_playbackRate, speed)) {
             action->setChecked(true);
         }
         connect(action, &QAction::triggered, this, [this, speed]() {
@@ -402,16 +474,15 @@ void ControlBar::setPiPMode(bool isPiP) {
     m_isDragging = false;
     unsetCursor();
 
-    m_speedBtn->setVisible(!isPiP);
-    m_loopBtn->setVisible(!isPiP);
-    m_shuffleBtn->setVisible(!isPiP);
-    m_playlistBtn->setVisible(!isPiP);
-    m_volumeSlider->setVisible(!isPiP);
-    if (m_pipVolumeTimeSpacer) {
-        m_pipVolumeTimeSpacer->setVisible(isPiP);
-    }
+    m_playBtn->setProperty("pip", isPiP);
+    m_playBtn->style()->unpolish(m_playBtn);
+    m_playBtn->style()->polish(m_playBtn);
 
     if (isPiP) {
+        m_pipBtn->setIcon(utils::IconHelper::getIcon(":/resources/icons/pip.svg", kAccentColor));
+        setButtonActive(m_pipBtn, true);
+        m_pipBtn->setToolTip("Exit Picture-in-Picture (P)");
+
         m_prevBtn->setFixedSize(28, 28);
         m_prevBtn->setIconSize(QSize(14, 14));
         m_playBtn->setFixedSize(32, 32);
@@ -425,19 +496,26 @@ void ControlBar::setPiPMode(bool isPiP) {
         m_fullscreenBtn->setFixedSize(28, 28);
         m_fullscreenBtn->setIconSize(QSize(14, 14));
 
+        if (m_transportAudioGap) m_transportAudioGap->setFixedWidth(2);
+        if (m_audioTimeGap) m_audioTimeGap->setFixedWidth(2);
+
         if (m_mainLayout) {
-            m_mainLayout->setContentsMargins(8, 6, 8, 8);
+            m_mainLayout->setContentsMargins(10 + kShadowPadH, 6 + kShadowPadTop, 10 + kShadowPadH, 8 + kShadowPadBottom);
         }
         if (m_bottomLayout) {
-            m_bottomLayout->setSpacing(6);
+            m_bottomLayout->setSpacing(3);
         }
-        m_timeLabel->setStyleSheet("#TimeLabel { font-size: 11px; color: #CCCCCC; background: transparent; }");
+        m_timeLabel->setStyleSheet("#TimeLabel { font-size: 11px; color: #D4D4DA; background: transparent; }");
     } else {
-        m_prevBtn->setFixedSize(32, 32);
+        m_pipBtn->setIcon(utils::IconHelper::pipIcon());
+        setButtonActive(m_pipBtn, false);
+        m_pipBtn->setToolTip("Picture-in-Picture (P)");
+
+        m_prevBtn->setFixedSize(30, 30);
         m_prevBtn->setIconSize(QSize(16, 16));
         m_playBtn->setFixedSize(36, 36);
         m_playBtn->setIconSize(QSize(18, 18));
-        m_nextBtn->setFixedSize(32, 32);
+        m_nextBtn->setFixedSize(30, 30);
         m_nextBtn->setIconSize(QSize(16, 16));
         m_volumeBtn->setFixedSize(30, 30);
         m_volumeBtn->setIconSize(QSize(16, 16));
@@ -446,20 +524,50 @@ void ControlBar::setPiPMode(bool isPiP) {
         m_fullscreenBtn->setFixedSize(30, 30);
         m_fullscreenBtn->setIconSize(QSize(16, 16));
 
+        if (m_transportAudioGap) m_transportAudioGap->setFixedWidth(6);
+        if (m_audioTimeGap) m_audioTimeGap->setFixedWidth(6);
+
         if (m_mainLayout) {
-            m_mainLayout->setContentsMargins(14, 8, 14, 10);
+            m_mainLayout->setContentsMargins(14 + kShadowPadH, 8 + kShadowPadTop, 14 + kShadowPadH, 10 + kShadowPadBottom);
         }
         if (m_bottomLayout) {
-            m_bottomLayout->setSpacing(8);
+            m_bottomLayout->setSpacing(4);
         }
-        m_timeLabel->setStyleSheet("#TimeLabel { font-size: 12px; color: #CCCCCC; background: transparent; }");
+        m_timeLabel->setStyleSheet("#TimeLabel { font-size: 12px; color: #D4D4DA; background: transparent; }");
     }
 
+    updateResponsiveVisibility();
     updateTimeDisplay();
+}
+
+void ControlBar::updateResponsiveVisibility() {
+    if (m_isPiP) {
+        m_speedBtn->setVisible(false);
+        m_loopBtn->setVisible(false);
+        m_shuffleBtn->setVisible(false);
+        m_playlistBtn->setVisible(false);
+        m_volumeSlider->setVisible(false);
+        if (m_rightGroupDivider) m_rightGroupDivider->setVisible(false);
+        return;
+    }
+
+    const int w = width();
+    const bool showVolumeSlider = (w <= 0 || w >= 565);
+    const bool showModifiers = (w <= 0 || w >= 475);
+
+    m_volumeSlider->setVisible(showVolumeSlider);
+    m_speedBtn->setVisible(showModifiers);
+    m_loopBtn->setVisible(showModifiers);
+    m_shuffleBtn->setVisible(showModifiers);
+    if (m_rightGroupDivider) {
+        m_rightGroupDivider->setVisible(showModifiers);
+    }
+    m_playlistBtn->setVisible(true);
 }
 
 void ControlBar::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
+    updateResponsiveVisibility();
     if (m_isPiP) {
         updateTimeDisplay();
     }
@@ -514,11 +622,41 @@ void ControlBar::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void ControlBar::paintEvent(QPaintEvent *event) {
-    QStyleOption opt;
-    opt.initFrom(this);
+    Q_UNUSED(event);
     QPainter p(this);
-    style()->drawPrimitive(QStyle::PE_Widget, &opt, &p, this);
-    QWidget::paintEvent(event);
+    p.setRenderHint(QPainter::Antialiasing, true);
+
+    const QRectF cardRect(
+        kShadowPadH + 0.5,
+        kShadowPadTop + 0.5,
+        width() - (kShadowPadH * 2) - 1.0,
+        height() - (kShadowPadTop + kShadowPadBottom) - 1.0
+    );
+    const qreal radius = m_isPiP ? 10.0 : 12.0;
+
+    // Soft multi-layer outer shadow (no QGraphicsDropShadowEffect conflict)
+    p.setPen(Qt::NoPen);
+    for (int i = 3; i >= 1; --i) {
+        const qreal spread = i * 1.1;
+        const qreal yOffset = i * 0.9;
+        const int alpha = (4 - i) * 18;
+        p.setBrush(QColor(0, 0, 0, alpha));
+        p.drawRoundedRect(
+            cardRect.adjusted(-spread, -spread + yOffset, spread, spread + yOffset),
+            radius + spread,
+            radius + spread
+        );
+    }
+
+    // Crisp translucent glass surface
+    p.setBrush(QColor(26, 26, 32, 238));
+    p.setPen(QPen(QColor(255, 255, 255, 34), 1.0));
+    p.drawRoundedRect(cardRect, radius, radius);
+
+    // Subtle inner top highlight for Fluent depth
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(255, 255, 255, 12), 1.0));
+    p.drawRoundedRect(cardRect.adjusted(1.0, 1.0, -1.0, -1.0), radius - 1.0, radius - 1.0);
 }
 
 void ControlBar::mouseReleaseEvent(QMouseEvent *event) {

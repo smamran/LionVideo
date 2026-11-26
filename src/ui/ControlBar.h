@@ -29,6 +29,7 @@ public:
     void setShuffle(bool isShuffle);
     void setFullscreen(bool isFullscreen);
     void setPiPMode(bool isPiP);
+    void setPlaylistOpen(bool isOpen);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -64,10 +65,14 @@ private slots:
 private:
     void setupUI();
     void updateTimeDisplay();
+    void updateResponsiveVisibility();
+    void setButtonActive(QPushButton *button, bool active);
 
     QVBoxLayout *m_mainLayout = nullptr;
     QHBoxLayout *m_bottomLayout = nullptr;
-    QWidget *m_pipVolumeTimeSpacer = nullptr;
+    QWidget *m_transportAudioGap = nullptr;
+    QWidget *m_audioTimeGap = nullptr;
+    QWidget *m_rightGroupDivider = nullptr;
 
     ClickableSlider *m_seekBar = nullptr;
     QLabel *m_timeLabel = nullptr;
@@ -88,10 +93,12 @@ private:
 
     qint64 m_currentPosition = 0;
     qint64 m_currentDuration = 0;
+    qreal m_playbackRate = 1.0;
     int m_volume = 70;
     bool m_isMuted = false;
     bool m_isFullscreen = false;
     bool m_isPiP = false;
+    bool m_isPlaylistOpen = false;
     bool m_leftPressed = false;
     bool m_isDragging = false;
     QPoint m_dragStartGlobalPos;

@@ -206,13 +206,17 @@ void MainWindow::setupUI() {
     // Control Bar
     m_controlBar = new ControlBar(m_videoWidget->viewport());
     m_controlBarOpacity = new QGraphicsOpacityEffect(m_controlBar);
-    m_controlBar->setGraphicsEffect(m_controlBarOpacity);
     m_controlBarOpacity->setOpacity(1.0);
+    m_controlBarOpacity->setEnabled(false);
+    m_controlBar->setGraphicsEffect(m_controlBarOpacity);
 
     m_controlBarAnimation = new QPropertyAnimation(m_controlBarOpacity, "opacity", this);
     connect(m_controlBarAnimation, &QPropertyAnimation::finished, this, [this]() {
         if (m_controlBarOpacity->opacity() <= 0.01) {
+            m_isControlBarHovered = false;
             m_controlBar->hide();
+        } else if (m_controlBarOpacity->opacity() >= 0.99) {
+            m_controlBarOpacity->setEnabled(false);
         }
     });
 
@@ -225,6 +229,7 @@ void MainWindow::setupUI() {
 
     // Idle timer for auto-hiding controls (2.5 seconds)
     m_idleTimer = new QTimer(this);
+    m_idleTimer->setSingleShot(true);
     m_idleTimer->setInterval(2500);
     connect(m_idleTimer, &QTimer::timeout, this, &MainWindow::onIdleTimeout);
     m_idleTimer->start();
@@ -316,25 +321,27 @@ void MainWindow::repositionOverlays() {
     int vHeight = vp ? vp->height() : m_videoWidget->height();
     if (vWidth <= 0 || vHeight <= 0) return;
 
-    // Reposition ControlBar (floating near bottom)
-    int maxBarWidth = m_isPiP ? (vWidth - 16) : 840;
-    int barWidth = std::clamp(vWidth - (m_isPiP ? 16 : 48), 280, maxBarWidth);
+    const int drawerWidth = 300;
+    const int availableWidth = m_isDrawerOpen ? std::max(280, vWidth - drawerWidth) : vWidth;
+
+    // Reposition ControlBar (floating near bottom inside available canvas)
+    int maxBarWidth = m_isPiP ? (availableWidth - 12) : 840;
+    int barWidth = std::clamp(availableWidth - (m_isPiP ? 12 : 32), 260, maxBarWidth);
     int barHeight = m_controlBar->sizeHint().height();
-    int barX = (vWidth - barWidth) / 2;
-    int barY = vHeight - barHeight - (m_isPiP ? 8 : 20);
+    int barX = (availableWidth - barWidth) / 2;
+    int barY = vHeight - barHeight - (m_isPiP ? 4 : 14);
 
     m_controlBar->setGeometry(barX, barY, barWidth, barHeight);
     m_controlBar->raise();
 
     // Reposition PlaylistDrawer (right drawer)
     if (m_isDrawerOpen) {
-        int drawerWidth = 300;
         m_playlistDrawer->setGeometry(vWidth - drawerWidth, 0, drawerWidth, vHeight);
         m_playlistDrawer->raise();
     }
 
-    // Reposition OSDLabel (top right)
-    m_osdLabel->reposition(vp ? vp->size() : m_videoWidget->size());
+    // Reposition OSDLabel (top right of available canvas)
+    m_osdLabel->reposition(QSize(availableWidth, vHeight));
     m_osdLabel->raise();
 }
 
@@ -364,7 +371,9 @@ void MainWindow::closeEvent(QCloseEvent *event) {
 void MainWindow::onUserInteraction() {
     showControls();
     unsetCursor();
-    m_idleTimer->start();
+    if (!m_isControlBarHovered) {
+        m_idleTimer->start();
+    }
 }
 
 void MainWindow::onIdleTimeout() {
@@ -401,8 +410,10 @@ void MainWindow::showControls() {
     m_controlBar->show();
     m_controlBar->raise();
     if (m_controlBarOpacity->opacity() >= 0.99 && m_controlBar->isVisible()) {
+        m_controlBarOpacity->setEnabled(false);
         return;
     }
+    m_controlBarOpacity->setEnabled(true);
     m_controlBarAnimation->stop();
     m_controlBarAnimation->setDuration(120);
     m_controlBarAnimation->setStartValue(m_controlBarOpacity->opacity());
@@ -414,6 +425,7 @@ void MainWindow::hideControls() {
     if (m_controlBarOpacity->opacity() <= 0.01 && !m_controlBar->isVisible()) {
         return;
     }
+    m_controlBarOpacity->setEnabled(true);
     m_controlBarAnimation->stop();
     m_controlBarAnimation->setDuration(250);
     m_controlBarAnimation->setStartValue(m_controlBarOpacity->opacity());
@@ -539,13 +551,14 @@ void MainWindow::togglePlaylistDrawer() {
     if (m_isPiP) return;
 
     m_isDrawerOpen = !m_isDrawerOpen;
+    m_controlBar->setPlaylistOpen(m_isDrawerOpen);
     if (m_isDrawerOpen) {
         m_playlistDrawer->show();
         m_playlistDrawer->raise();
-        repositionOverlays();
     } else {
         m_playlistDrawer->hide();
     }
+    repositionOverlays();
     onUserInteraction();
 }
 

@@ -44,6 +44,11 @@ OSDLabel::OSDLabel(QWidget *parent)
     m_opacityEffect->setOpacity(0.0);
 
     m_fadeAnimation = new QPropertyAnimation(m_opacityEffect, "opacity", this);
+    connect(m_fadeAnimation, &QPropertyAnimation::finished, this, [this]() {
+        if (m_opacityEffect->opacity() <= 0.01) {
+            hide();
+        }
+    });
 
     m_hideTimer = new QTimer(this);
     m_hideTimer->setSingleShot(true);
@@ -87,11 +92,6 @@ void OSDLabel::startFadeOut() {
     m_fadeAnimation->setDuration(250);
     m_fadeAnimation->setStartValue(m_opacityEffect->opacity());
     m_fadeAnimation->setEndValue(0.0);
-    connect(m_fadeAnimation, &QPropertyAnimation::finished, this, [this]() {
-        if (m_opacityEffect->opacity() <= 0.01) {
-            hide();
-        }
-    });
     m_fadeAnimation->start();
 }
 

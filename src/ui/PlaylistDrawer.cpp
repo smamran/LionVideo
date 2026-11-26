@@ -8,6 +8,7 @@
 #include <QMenu>
 #include <QFileInfo>
 #include <QProcess>
+#include <QDesktopServices>
 #include <QDir>
 #include <QPainter>
 #include <QStyleOption>
@@ -128,6 +129,8 @@ PlaylistDrawer::PlaylistDrawer(QWidget *parent)
     // Queue List
     m_listWidget = new QListWidget(this);
     m_listWidget->setFocusPolicy(Qt::NoFocus);
+    m_listWidget->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_listWidget->setTextElideMode(Qt::ElideRight);
     m_listWidget->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_listWidget, &QListWidget::itemDoubleClicked, this, &PlaylistDrawer::onItemDoubleClicked);
     connect(m_listWidget, &QListWidget::customContextMenuRequested, this, &PlaylistDrawer::showContextMenu);
@@ -136,7 +139,7 @@ PlaylistDrawer::PlaylistDrawer(QWidget *parent)
 
 void PlaylistDrawer::updatePlaylist(const QList<core::PlaylistItem> &items, int currentIndex) {
     m_listWidget->clear();
-    m_countLabel->setText(QString("%1 tracks").arg(items.size()));
+    m_countLabel->setText(items.size() == 1 ? "1 track" : QString("%1 tracks").arg(items.size()));
 
     for (int i = 0; i < items.size(); ++i) {
         const auto &item = items.at(i);
@@ -147,6 +150,8 @@ void PlaylistDrawer::updatePlaylist(const QList<core::PlaylistItem> &items, int 
 
         auto *listItem = new QListWidgetItem(text, m_listWidget);
         listItem->setData(Qt::UserRole, i);
+        listItem->setData(Qt::UserRole + 1, item.url);
+        listItem->setToolTip(item.title);
 
         if (i == currentIndex) {
             m_listWidget->setCurrentItem(listItem);
@@ -170,14 +175,17 @@ void PlaylistDrawer::showContextMenu(const QPoint &pos) {
     if (!item) return;
 
     int index = item->data(Qt::UserRole).toInt();
+    QUrl itemUrl = item->data(Qt::UserRole + 1).toUrl();
 
     auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->setStyleSheet(utils::StyleManager::getMenuDarkStyleSheet());
 
     QAction *playAct = menu->addAction("Play Track");
     QAction *removeAct = menu->addAction("Remove from Queue");
     menu->addSeparator();
     QAction *openFolderAct = menu->addAction("Show in File Explorer");
+    openFolderAct->setEnabled(itemUrl.isLocalFile());
 
     connect(playAct, &QAction::triggered, this, [this, index]() {
         m_listWidget->clearFocus();
@@ -189,8 +197,14 @@ void PlaylistDrawer::showContextMenu(const QPoint &pos) {
     connect(removeAct, &QAction::triggered, this, [this, index]() {
         emit itemRemoved(index);
     });
-    connect(openFolderAct, &QAction::triggered, this, [this, index]() {
-        // Will be delegated or opened
+    connect(openFolderAct, &QAction::triggered, this, [itemUrl]() {
+        if (!itemUrl.isLocalFile()) return;
+        const QString localPath = QDir::toNativeSeparators(itemUrl.toLocalFile());
+#if defined(Q_OS_WIN)
+        QProcess::startDetached("explorer.exe", { "/select," + localPath });
+#else
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(localPath).absolutePath()));
+#endif
     });
 
     menu->exec(m_listWidget->mapToGlobal(pos));

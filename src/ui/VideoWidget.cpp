@@ -33,6 +33,7 @@ VideoWidget::VideoWidget(QWidget *parent)
     m_placeholderWidget->installEventFilter(this);
     auto *placeholderLayout = new QVBoxLayout(m_placeholderWidget);
     placeholderLayout->setAlignment(Qt::AlignCenter);
+    placeholderLayout->setContentsMargins(24, 16, 24, 88);
     placeholderLayout->setSpacing(14);
 
     auto *iconLabel = new QLabel(m_placeholderWidget);
@@ -50,9 +51,10 @@ VideoWidget::VideoWidget(QWidget *parent)
     descLabel->setAlignment(Qt::AlignCenter);
 
     auto *browseBtn = new QPushButton("  Browse Files", m_placeholderWidget);
-    browseBtn->setIcon(utils::IconHelper::folderOpenIcon());
+    browseBtn->setIcon(utils::IconHelper::getIcon(":/resources/icons/folder_open.svg", QColor("#0C0C0E")));
     browseBtn->setIconSize(QSize(16, 16));
     browseBtn->setCursor(Qt::PointingHandCursor);
+    browseBtn->setFocusPolicy(Qt::NoFocus);
     browseBtn->setFixedSize(150, 38);
     browseBtn->setStyleSheet(
         "QPushButton {"

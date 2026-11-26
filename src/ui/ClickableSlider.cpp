@@ -6,35 +6,52 @@
 
 namespace ui {
 
+namespace {
+constexpr int kTrackInset = 6;
+} // namespace
+
 ClickableSlider::ClickableSlider(Qt::Orientation orientation, QWidget *parent)
     : QSlider(orientation, parent) {
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAttribute(Qt::WA_NoSystemBackground, true);
     setStyleSheet("background: transparent;");
+    setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::NoFocus);
     setMouseTracking(true);
-    setFixedHeight(20);
+    setFixedHeight(18);
 
-    // Create preview bubble
+    // Create preview bubble (re-parented to host viewport/window when shown so it isn't clipped)
     m_previewBubble = new QLabel(this);
+    m_previewBubble->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_previewBubble->setStyleSheet(
         "QLabel {"
-        "  background-color: rgba(30, 30, 34, 0.96);"
+        "  background-color: rgba(26, 26, 32, 0.96);"
         "  color: #FFFFFF;"
         "  font-size: 11px;"
         "  font-weight: 600;"
-        "  border: 1px solid rgba(255, 255, 255, 0.18);"
-        "  border-radius: 4px;"
-        "  padding: 3px 6px;"
+        "  border: 1px solid rgba(255, 255, 255, 0.16);"
+        "  border-radius: 5px;"
+        "  padding: 3px 7px;"
         "}"
     );
     m_previewBubble->setAlignment(Qt::AlignCenter);
     m_previewBubble->hide();
 }
 
+QWidget *ClickableSlider::previewHostWidget() const {
+    if (parentWidget() && parentWidget()->parentWidget()) {
+        return parentWidget()->parentWidget();
+    }
+    if (window()) {
+        return window();
+    }
+    return const_cast<ClickableSlider*>(this);
+}
+
 int ClickableSlider::valueFromPosition(int mouseX) const {
-    if (width() <= 0) return 0;
-    double ratio = std::clamp(static_cast<double>(mouseX) / static_cast<double>(width()), 0.0, 1.0);
+    const int usableW = width() - (kTrackInset * 2);
+    if (usableW <= 0) return minimum();
+    const double ratio = std::clamp(static_cast<double>(mouseX - kTrackInset) / static_cast<double>(usableW), 0.0, 1.0);
     return minimum() + static_cast<int>(ratio * (maximum() - minimum()));
 }
 
@@ -44,15 +61,22 @@ void ClickableSlider::updatePreviewBubble(int mouseX) {
         return;
     }
 
+    QWidget *host = previewHostWidget();
+    if (m_previewBubble->parentWidget() != host) {
+        m_previewBubble->setParent(host);
+    }
+
     qint64 previewMs = valueFromPosition(mouseX);
     bool forceHours = maximum() >= 3600000;
     m_previewBubble->setText(utils::TimeFormatter::formatTime(previewMs, forceHours));
     m_previewBubble->adjustSize();
 
-    int bubbleW = m_previewBubble->width();
-    int bubbleH = m_previewBubble->height();
-    int posX = std::clamp(mouseX - bubbleW / 2, 0, width() - bubbleW);
-    int posY = -bubbleH - 4; // Float above slider
+    const int bubbleW = m_previewBubble->width();
+    const int bubbleH = m_previewBubble->height();
+    const int clampedLocalX = std::clamp(mouseX, kTrackInset, std::max(kTrackInset, width() - kTrackInset));
+    const QPoint anchorInHost = mapTo(host, QPoint(clampedLocalX, 0));
+    const int posX = std::clamp(anchorInHost.x() - bubbleW / 2, 6, std::max(6, host->width() - bubbleW - 6));
+    const int posY = std::max(6, anchorInHost.y() - bubbleH - 8);
 
     m_previewBubble->move(posX, posY);
     m_previewBubble->show();
@@ -123,6 +147,16 @@ void ClickableSlider::leaveEvent(QEvent *event) {
     QSlider::leaveEvent(event);
 }
 
+void ClickableSlider::hideEvent(QHideEvent *event) {
+    m_isHovered = false;
+    m_isDragging = false;
+    m_hoverX = -1;
+    if (m_previewBubble) {
+        m_previewBubble->hide();
+    }
+    QSlider::hideEvent(event);
+}
+
 void ClickableSlider::wheelEvent(QWheelEvent *event) {
     event->ignore();
 }
@@ -131,22 +165,26 @@ void ClickableSlider::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
-    int w = width();
-    int h = height();
-    int trackHeight = (m_isHovered || m_isDragging) ? 6 : 3;
-    int trackY = (h - trackHeight) / 2;
+    const int w = width();
+    const int h = height();
+    const int trackLeft = kTrackInset;
+    const int trackW = std::max(1, w - kTrackInset * 2);
+    const int trackHeight = (m_isHovered || m_isDragging) ? 5 : 3;
+    const qreal trackY = (h - trackHeight) / 2.0;
 
     // Background track
     QPainterPath bgPath;
-    bgPath.addRoundedRect(0, trackY, w, trackHeight, trackHeight / 2.0, trackHeight / 2.0);
-    painter.fillPath(bgPath, QColor(255, 255, 255, 45));
+    bgPath.addRoundedRect(trackLeft, trackY, trackW, trackHeight, trackHeight / 2.0, trackHeight / 2.0);
+    painter.fillPath(bgPath, QColor(255, 255, 255, 52));
 
     // Hover ghost track indicator
-    if (m_isHovered && m_hoverX > 0 && maximum() > minimum()) {
-        int hoverWidth = std::clamp(m_hoverX, 0, w);
-        QPainterPath hoverPath;
-        hoverPath.addRoundedRect(0, trackY, hoverWidth, trackHeight, trackHeight / 2.0, trackHeight / 2.0);
-        painter.fillPath(hoverPath, QColor(255, 255, 255, 60));
+    if (m_isHovered && m_hoverX > trackLeft && maximum() > minimum()) {
+        const int hoverWidth = std::clamp(m_hoverX - trackLeft, 0, trackW);
+        if (hoverWidth > 0) {
+            QPainterPath hoverPath;
+            hoverPath.addRoundedRect(trackLeft, trackY, hoverWidth, trackHeight, trackHeight / 2.0, trackHeight / 2.0);
+            painter.fillPath(hoverPath, QColor(255, 255, 255, 65));
+        }
     }
 
     // Active progress track
@@ -155,26 +193,24 @@ void ClickableSlider::paintEvent(QPaintEvent *) {
         progressRatio = static_cast<double>(value() - minimum()) / static_cast<double>(maximum() - minimum());
     }
     progressRatio = std::clamp(progressRatio, 0.0, 1.0);
-    int progressW = static_cast<int>(progressRatio * w);
+    const int progressW = static_cast<int>(progressRatio * trackW);
 
     if (progressW > 0) {
         QPainterPath progressPath;
-        progressPath.addRoundedRect(0, trackY, progressW, trackHeight, trackHeight / 2.0, trackHeight / 2.0);
-        painter.fillPath(progressPath, QColor("#60CDFF")); // Fluent accent color
+        progressPath.addRoundedRect(trackLeft, trackY, progressW, trackHeight, trackHeight / 2.0, trackHeight / 2.0);
+        painter.fillPath(progressPath, QColor("#60CDFF"));
     }
 
     // Thumb handle (expand on hover)
     if (m_isHovered || m_isDragging) {
-        int thumbRadius = 6;
-        int thumbX = std::clamp(progressW, thumbRadius, w - thumbRadius);
-        int thumbY = h / 2;
+        const int thumbRadius = 6;
+        const int thumbX = std::clamp(trackLeft + progressW, trackLeft, trackLeft + trackW);
+        const int thumbY = h / 2;
 
-        // Subtle glow / border
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(0, 0, 0, 80));
+        painter.setBrush(QColor(0, 0, 0, 90));
         painter.drawEllipse(QPoint(thumbX, thumbY), thumbRadius + 1, thumbRadius + 1);
 
-        // Solid thumb
         painter.setBrush(QColor("#FFFFFF"));
         painter.drawEllipse(QPoint(thumbX, thumbY), thumbRadius, thumbRadius);
     }

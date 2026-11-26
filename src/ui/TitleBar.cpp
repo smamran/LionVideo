@@ -64,9 +64,9 @@ TitleBar::TitleBar(QWidget *parent)
     // Title text
     m_titleLabel = new QLabel("Lion Media Player", this);
     m_titleLabel->setObjectName("TitleLabel");
-    layout->addWidget(m_titleLabel);
-
-    layout->addStretch();
+    m_titleLabel->setMinimumWidth(0);
+    m_titleLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(m_titleLabel, 1);
 
     // Buttons
     m_pipBtn = new QPushButton(this);
