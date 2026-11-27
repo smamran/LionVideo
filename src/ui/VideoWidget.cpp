@@ -19,10 +19,13 @@ VideoWidget::VideoWidget(QWidget *parent)
     m_videoItem = new QGraphicsVideoItem();
     m_scene->addItem(m_videoItem);
 
+    setObjectName("VideoWidget");
+    viewport()->setObjectName("VideoViewport");
     setFrameShape(QFrame::NoFrame);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setStyleSheet("background-color: #0C0C0E;");
+    setBackgroundBrush(QColor("#0C0C0E"));
+    setStyleSheet("#VideoWidget, #VideoViewport { background-color: #0C0C0E; }");
     setFocusPolicy(Qt::NoFocus);
     setMouseTracking(true);
     viewport()->setMouseTracking(true);
